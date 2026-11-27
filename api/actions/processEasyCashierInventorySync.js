@@ -28,15 +28,13 @@ const findShopifyVariants = async ({ api, filter, select, logger, lookupValues, 
 };
 
 /** @type { ActionRun } */
-export const run = async ({ logger, api, connections, params }) => {
+export const run = async ({ logger, api, connections }) => {
   try {
     const easycashierClient = new EasycashierClient({
       rateLimiter: createEasyCashierRateLimiter({ api, logger }),
       logger,
     });
-    const salesResponse = await easycashierClient.getTodaysSalesData({
-      test: params.test,
-    });
+    const salesResponse = await easycashierClient.getTodaysSalesData();
     const salesDate = salesResponse.date;
     const sales = salesResponse?.items ?? [];
 
@@ -72,7 +70,6 @@ export const run = async ({ logger, api, connections, params }) => {
     if (skus.length === 0) {
       logger.info("EasyCashier returned no sales with an article number and store number");
       return {
-        test: params.test,
         salesCount: sales.length,
         matchedVariantCount: 0,
         unmatchedSkus: [],
@@ -253,7 +250,6 @@ export const run = async ({ logger, api, connections, params }) => {
     );
 
     return {
-      test: params.test,
       salesCount: sales.length,
       inventoryAdjustmentCount,
       matchedVariantCount: matchedVariants.length,
@@ -266,10 +262,6 @@ export const run = async ({ logger, api, connections, params }) => {
     logger.error({ error: error.message }, "EasyCashier inventory sync failed");
     throw error;
   }
-};
-
-export const params = {
-  test: { type: "boolean", default: false },
 };
 
 export const options = {

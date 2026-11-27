@@ -122,9 +122,8 @@ The public entry action is `syncInventoryFromEasycashier`. It queues
 `easycashier-api` queue with a maximum concurrency of one and two
 retries.
 
-The inventory scheduler in `syncInventoryFromEasycashier.js` is currently
-commented out. Calling the action through the API works, but automatic
-every-minute execution must be enabled explicitly.
+Gadget schedules the inventory sync every five minutes. You can also queue a
+sync manually by calling `api.syncInventoryFromEasycashier()`.
 
 ### Sales report
 
@@ -207,24 +206,6 @@ difference is applied. If the row disappears from the report entirely, the
 current implementation does not interpret that disappearance as zero and does
 not reverse the previous adjustment.
 
-### Mock sales test
-
-Call the entry action with `test: true` to use
-`api/lib/mockEasycashierSales.js` instead of requesting the EasyCashier sales
-endpoint:
-
-```js
-await api.syncInventoryFromEasycashier({ test: true });
-```
-
-Mock data follows the complete real synchronization path. It uses and updates
-the same cumulative `easyCashierInventorySyncState`, so sending an unchanged
-mock report twice produces no second inventory adjustment. Change the mock
-quantity cumulatively to simulate additional sales.
-
-`test: true` is not a dry run: it modifies real Shopify inventory in the
-selected Gadget environment.
-
 ## Background queues and retries
 
 | Queue | Purpose | Concurrency |
@@ -274,51 +255,6 @@ times. It honors `Retry-After` when provided; otherwise it uses exponential
 backoff with jitter. Product worker timeouts are 15 minutes so a valid
 rate-limit wait does not cause a short action timeout.
 
-### Rate-limit stress test
-
-`runShopifyInventoryStressTest` is an opt-in development-only test targeting
-one existing Shopify variant at one location. It repeats this sequence 500
-times:
-
-1. Increment the Shopify `available` inventory by `1`.
-2. Fetch the complete EasyCashier sales report with `getTodaysSalesData()`.
-
-The worker uses the shared `easycashier-api` queue and the real
-`EasycashierClient`, so every report page and the authentication request count
-toward the same durable 250-per-60-second budget as production sync work. If a
-report contains more than 50 rows, a single `getTodaysSalesData()` call uses
-multiple rate-limited EasyCashier requests because the report is paginated.
-
-Every Shopify adjustment has a stable run-and-iteration idempotency key. If
-Gadget retries the worker, Shopify does not apply a successful increment twice.
-The target variant must already be stocked at the supplied location.
-
-Enqueue the test with:
-
-```js
-await api.tests.runShopifyInventoryStressTest({
-  shopId: "71573209157",
-  variantId: "gid://shopify/ProductVariant/VARIANT_ID",
-  locationId: "gid://shopify/Location/LOCATION_ID",
-  confirmation: "INCREMENT_INVENTORY_AND_GET_SALES_500_TIMES",
-});
-```
-
-The entry action returns immediately with the background job ID and run ID.
-The completed worker reports the initial and final available quantity, the
-expected total delta (`+500`), the number of sales-report calls, and the total
-sales rows read. A fixed background-job ID prevents another run against the
-same variant and location while the first run is active. Both actions refuse
-to run when `GADGET_ENV` is `production`; Gadget development environments use
-their branch name as `GADGET_ENV`. The confirmation value must also match.
-
-The non-destructive mock test for the interleaved 500-adjustment/500-report
-sequence is available as:
-
-```text
-yarn test:stress
-```
-
 ## Shopify configuration
 
 The app currently requests:
@@ -341,7 +277,7 @@ Before enabling inventory synchronization on a short interval:
 
 1. Confirm every sellable Shopify variant has the intended unique SKU.
 2. Confirm each EasyCashier store has the correct Shopify location mapping.
-3. Run a controlled mock test against a development store.
+3. Verify a sync against a development Shopify shop and a test EasyCashier company.
 4. Confirm the first cumulative quantity and a subsequent unchanged quantity.
 5. Confirm negative EasyCashier quantities increase Shopify inventory.
 6. Review Gadget problems and logs before deployment.

@@ -1,5 +1,4 @@
 import axios from "axios";
-import { mockTodaysSalesData } from "./mockEasycashierSales.js";
 import { parseRetryAfterMs } from "./easycashierRateLimit.js";
 
 const DEFAULT_LOGIN_URL = "https://backoffice.easycashier.se/v1/login";
@@ -314,14 +313,10 @@ export class EasycashierClient {
      * Get all sales rows for today's date in Sweden.
      * @returns {Promise<{date: string, items: Object[]}>} Today's sales grouped by article and store
      */
-    async getTodaysSalesData({ test = false } = {}) {
+    async getTodaysSalesData() {
         const today = new Intl.DateTimeFormat("sv-SE", {
             timeZone: "Europe/Stockholm",
         }).format(new Date());
-
-        if (test) {
-            return { date: today, ...mockTodaysSalesData };
-        }
 
         const items = [];
         const itemsPerPage = 50;
